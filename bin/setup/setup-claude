@@ -39,15 +39,76 @@ link_work_agent_skills() {
 	ln -sfn "$WORK_AGENT_SKILLS_DIR"/* ~/.config/configs/agents/agent-skills/
 }
 
+# Work plugin marketplaces live outside this public repo; WORK_CLAUDE_MARKETPLACES is set in ~/.zshrc.
+# Adds (or updates) each marketplace, then installs every plugin it lists that isn't installed yet.
+install_work_plugins() {
+	if [ -z "$WORK_CLAUDE_MARKETPLACES" ]; then
+		echo "WORK_CLAUDE_MARKETPLACES not set, skipping work plugins"
+		return
+	fi
+
+	local source
+	for source in $WORK_CLAUDE_MARKETPLACES; do
+		install_marketplace_plugins "$source"
+	done
+}
+
+# Prints the name and install location of the marketplace added from <source>, tab separated.
+find_marketplace() {
+	local source=$1
+	claude plugin marketplace list --json 2>/dev/null |
+		jq -r --arg s "$source" '.[] | select(.repo == $s or .path == $s or .url == $s) | "\(.name)\t\(.installLocation)"' |
+		head -1
+}
+
+install_marketplace_plugins() {
+	local source=$1
+	local name location
+
+	IFS=$'\t' read -r name location <<<"$(find_marketplace "$source")"
+	if [ -z "$name" ]; then
+		echo "Adding marketplace $source"
+		if ! claude plugin marketplace add "$source"; then
+			echo "Failed to add marketplace $source, skipping"
+			return
+		fi
+		IFS=$'\t' read -r name location <<<"$(find_marketplace "$source")"
+	else
+		echo "Updating marketplace $name"
+		claude plugin marketplace update "$name"
+	fi
+
+	local manifest="$location/.claude-plugin/marketplace.json"
+	if [ ! -f "$manifest" ]; then
+		echo "No marketplace.json found for $source, skipping"
+		return
+	fi
+
+	local installed
+	installed=$(claude plugin list --json 2>/dev/null | jq -r '.[].id')
+
+	local plugin
+	for plugin in $(jq -r '.plugins[].name' "$manifest"); do
+		if grep -qx "$plugin@$name" <<<"$installed"; then
+			echo "$plugin@$name already installed"
+		else
+			echo "Installing $plugin@$name"
+			claude plugin install "$plugin@$name"
+		fi
+	done
+}
+
 main() {
 	echo "Sankit"
 	echo ""
 
 	load_brew
+	validate_dependencies jq
 
 	install_claude_code
 	install_mcp_servers
 	link_agent_skills
+	install_work_plugins
 }
 
 main "$@"
