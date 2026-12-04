@@ -21,7 +21,7 @@ TICKET_NUMBER__short-title
 
 # Steps
 
-1. If a ticket ID is provided (e.g. `EXT-1234`), fetch the ticket summary via the Atlassian skill (Jira REST API).
+1. If a ticket ID is provided (e.g. `EXT-1234`), fetch the ticket summary with the `atlassian-api` skill: `source ~/.zshrc >/dev/null 2>&1; ~/.claude/skills/atlassian-api/bin/atlassian jira GET '/rest/api/3/issue/EXT-1234?fields=summary'`. If that returns 401, use the `mcp-atlassian` MCP (`jira_get_issue`) instead.
 2. Derive a short kebab-case title from the summary.
 3. Compose the branch name: `TICKET_ID__kebab-title`.
 4. Present the suggested branch name in a code block.
